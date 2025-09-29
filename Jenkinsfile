@@ -30,7 +30,9 @@ pipeline {
                 echo "Running Semgrep (SAST)..."
                 sh '''
                   docker run --rm -v "$(pwd)":/src returntocorp/semgrep:latest \
-                    semgrep --config=auto --json --output /src/semgrep-results.json /src || true
+                    semgrep --config=auto --json --output /src/semgrep-results.json /src || echo "{}" > /src/semgrep-results.json
+
+                  ls -la /src || true
                   cat semgrep-results.json || true
                 '''
                 archiveArtifacts artifacts: 'semgrep-results.json', allowEmptyArchive: true
@@ -42,7 +44,10 @@ pipeline {
                 echo "Running SCA / Dependency-Check..."
                 sh '''
                   mkdir -p dependency-check-reports
-                  docker run --rm -v "$(pwd)":/src owasp/dependency-check:latest \
+                  docker run --rm \
+                    -v "$(pwd)":/src \
+                    -v dependency-check-data:/usr/share/dependency-check/data \
+                    owasp/dependency-check:latest \
                     --project "devsecops-labs" --scan /src --format JSON --out /src/dependency-check-reports || true
                 '''
                 archiveArtifacts artifacts: 'dependency-check-reports/**', allowEmptyArchive: true
@@ -110,7 +115,8 @@ pipeline {
                 echo "Running DAST (OWASP ZAP) against ${STAGING_URL} ..."
                 sh '''
                   mkdir -p zap-reports
-                  docker run --rm --network host owasp/zap2docker-stable zap-baseline.py -t ${STAGING_URL} -r zap-reports/zap-report.html || true
+                  docker run --rm --network host owasp/zap2docker-stable \
+                    zap-baseline.py -t ${STAGING_URL} -r zap-reports/zap-report.html || true
                 '''
                 archiveArtifacts artifacts: 'zap-reports/**', allowEmptyArchive: true
             }
